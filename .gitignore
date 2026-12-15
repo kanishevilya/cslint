@@ -1,0 +1,18 @@
+# Build output
+/build/
+/cslint
+*.o
+*.d
+
+# Graphviz output
+*.dot
+*.svg
+*.png
+!docs/images/*.svg
+!docs/images/*.png
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
