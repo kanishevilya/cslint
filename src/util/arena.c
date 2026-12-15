@@ -99,6 +99,11 @@ char *arena_strdup(Arena *arena, const char *s)
 
 char *arena_sprintf(Arena *arena, const char *fmt, ...)
 {
+    /* Explicit check: also keeps GCC from warning about a NULL format
+     * string when the sanitizers are enabled. */
+    if (fmt == NULL)
+        fatal("arena_sprintf: NULL format string");
+
     va_list ap;
     va_start(ap, fmt);
     int len = vsnprintf(NULL, 0, fmt, ap);
