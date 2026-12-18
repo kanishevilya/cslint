@@ -3,6 +3,7 @@
 
 #include "frontend/lexer.h"
 #include "frontend/parser.h"
+#include "ir/cfg_dot.h"
 #include "ir/lower.h"
 #include "util/arena.h"
 #include "util/diag.h"
@@ -19,6 +20,7 @@ typedef enum DumpMode {
 
 typedef struct Options {
     DumpMode dump;
+    const char *dot_path;
     char **files;
     int file_count;
 } Options;
@@ -32,6 +34,7 @@ static void print_usage(FILE *out)
             "  --dump=tokens    print the token stream and exit\n"
             "  --dump=ast       print the abstract syntax tree and exit\n"
             "  --dump=ir        print the intermediate representation and exit\n"
+            "  --dot=FILE       write control flow graphs in Graphviz format ('-' = stdout)\n"
             "  -h, --help       show this help and exit\n"
             "  --version        show version and exit\n");
 }
@@ -55,6 +58,8 @@ static int parse_options(int argc, char **argv, Options *opts)
             opts->dump = DUMP_AST;
         } else if (strcmp(arg, "--dump=ir") == 0) {
             opts->dump = DUMP_IR;
+        } else if (strncmp(arg, "--dot=", 6) == 0 && arg[6] != '\0') {
+            opts->dot_path = arg + 6;
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "cslint: unknown option '%s'\n", arg);
             return 2;
@@ -78,8 +83,20 @@ static void dump_tokens(const TokenVec *tokens)
     }
 }
 
-static bool process_file(const Options *opts, const char *path, DiagEngine *diags, Arena *arena)
+typedef struct Run {
+    const Options *opts;
+    DiagEngine *diags;
+    Arena *arena;
+    FILE *dot;
+    int dot_clusters;
+} Run;
+
+static bool process_file(Run *run, const char *path)
 {
+    const Options *opts = run->opts;
+    DiagEngine *diags = run->diags;
+    Arena *arena = run->arena;
+
     const char *error = NULL;
     SourceFile *file = source_load(arena, path, &error);
     if (file == NULL) {
@@ -109,6 +126,8 @@ static bool process_file(const Options *opts, const char *path, DiagEngine *diag
         IrFunction *fn = lower_function(arena, unit, unit->funcs.items[i]);
         if (opts->dump == DUMP_IR)
             ir_print_function(stdout, fn);
+        if (run->dot != NULL)
+            cfg_write_dot_function(run->dot, fn, run->dot_clusters++, arena);
     }
     return true;
 }
@@ -125,12 +144,28 @@ int main(int argc, char **argv)
     DiagEngine diags;
     diag_init(&diags, &arena);
 
+    Run run = {&opts, &diags, &arena, NULL, 0};
+    if (opts.dot_path != NULL) {
+        run.dot = strcmp(opts.dot_path, "-") == 0 ? stdout : fopen(opts.dot_path, "w");
+        if (run.dot == NULL) {
+            fprintf(stderr, "cslint: cannot write '%s'\n", opts.dot_path);
+            arena_destroy(&arena);
+            return 2;
+        }
+        cfg_write_dot_begin(run.dot);
+    }
+
     bool ok = true;
     for (int i = 0; i < opts.file_count; i++) {
-        ok = process_file(&opts, opts.files[i], &diags, &arena) && ok;
+        ok = process_file(&run, opts.files[i]) && ok;
         diag_flush(&diags, stderr);
     }
 
+    if (run.dot != NULL) {
+        cfg_write_dot_end(run.dot);
+        if (run.dot != stdout)
+            fclose(run.dot);
+    }
     arena_destroy(&arena);
     return ok ? 0 : 2;
 }

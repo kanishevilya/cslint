@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "frontend/const_eval.h"
+#include "ir/cfg.h"
 #include "ir/lower_internal.h"
 
 BasicBlock *lw_new_block(Lowerer *lw, const char *label)
@@ -409,6 +410,8 @@ IrFunction *lower_function(Arena *arena, const TranslationUnit *unit, const Func
     lw.fn->exit = lw_new_block(&lw, "exit");
     pop_scope(&lw);
 
+    cfg_build_edges(lw.fn, arena);
+    cfg_simplify(lw.fn, arena);
     ir_compute_uses(lw.fn, arena);
     return lw.fn;
 }
