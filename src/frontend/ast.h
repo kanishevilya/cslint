@@ -181,4 +181,6 @@ Stmt *stmt_new(Arena *arena, StmtKind kind, SrcLoc loc);
 const char *unary_op_name(UnaryOp op);
 const char *binary_op_name(BinaryOp op);
 
+void ast_dump_unit(FILE *out, const TranslationUnit *unit, Arena *arena);
+
 #endif

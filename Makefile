@@ -26,7 +26,7 @@ SRC := $(shell find src -name '*.c' | sort)
 OBJ := $(SRC:src/%.c=$(BUILD)/obj/%.o)
 BIN := $(BUILD)/cslint
 
-.PHONY: all debug asan clean help
+.PHONY: all debug asan test test-asan clean help
 
 all: $(BIN)
 
@@ -43,10 +43,16 @@ debug:
 asan:
 	@$(MAKE) --no-print-directory MODE=asan
 
+test: all
+	@tests/run_tests.sh
+
+test-asan: asan
+	@CSLINT=build/asan/cslint tests/run_tests.sh
+
 clean:
 	rm -rf build
 
 help:
-	@echo "Targets: all (default), debug, asan, clean"
+	@echo "Targets: all (default), debug, asan, test, test-asan, clean"
 
 -include $(OBJ:.o=.d)

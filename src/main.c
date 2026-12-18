@@ -12,6 +12,7 @@
 typedef enum DumpMode {
     DUMP_NONE,
     DUMP_TOKENS,
+    DUMP_AST,
 } DumpMode;
 
 typedef struct Options {
@@ -27,6 +28,7 @@ static void print_usage(FILE *out)
             "\n"
             "Options:\n"
             "  --dump=tokens    print the token stream and exit\n"
+            "  --dump=ast       print the abstract syntax tree and exit\n"
             "  -h, --help       show this help and exit\n"
             "  --version        show version and exit\n");
 }
@@ -46,6 +48,8 @@ static int parse_options(int argc, char **argv, Options *opts)
             return -1;
         } else if (strcmp(arg, "--dump=tokens") == 0) {
             opts->dump = DUMP_TOKENS;
+        } else if (strcmp(arg, "--dump=ast") == 0) {
+            opts->dump = DUMP_AST;
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "cslint: unknown option '%s'\n", arg);
             return 2;
@@ -90,6 +94,11 @@ static bool process_file(const Options *opts, const char *path, DiagEngine *diag
     TranslationUnit *unit = parse_translation_unit(arena, file, &tokens, diags);
     if (unit == NULL)
         return false;
+
+    if (opts->dump == DUMP_AST) {
+        ast_dump_unit(stdout, unit, arena);
+        return true;
+    }
 
     fprintf(stderr, "cslint: %s: parsed %zu function(s); analysis is not implemented yet\n",
             file->path, unit->funcs.len);

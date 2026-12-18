@@ -135,8 +135,15 @@ const char *type_to_string(Arena *arena, const Type *type)
     case TY_STRUCT:
         return arena_sprintf(arena, "%s %s", type->sdef && type->sdef->is_union ? "union" : "struct",
                              type->sdef && type->sdef->tag ? type->sdef->tag : "<anonymous>");
-    case TY_FUNC:
-        return arena_sprintf(arena, "%s (...)", type_to_string(arena, type->base));
+    case TY_FUNC: {
+        const char *params = type->params.len == 0 && !type->is_variadic ? "void" : "";
+        for (size_t i = 0; i < type->params.len; i++)
+            params = arena_sprintf(arena, "%s%s%s", params, i ? ", " : "",
+                                   type_to_string(arena, type->params.items[i].type));
+        if (type->is_variadic)
+            params = arena_sprintf(arena, "%s%s...", params, type->params.len ? ", " : "");
+        return arena_sprintf(arena, "%s (%s)", type_to_string(arena, type->base), params);
+    }
     case TY_UNKNOWN:
         return "<unknown>";
     default:
