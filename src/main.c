@@ -3,6 +3,7 @@
 
 #include "frontend/lexer.h"
 #include "frontend/parser.h"
+#include "ir/lower.h"
 #include "util/arena.h"
 #include "util/diag.h"
 #include "util/source.h"
@@ -13,6 +14,7 @@ typedef enum DumpMode {
     DUMP_NONE,
     DUMP_TOKENS,
     DUMP_AST,
+    DUMP_IR,
 } DumpMode;
 
 typedef struct Options {
@@ -29,6 +31,7 @@ static void print_usage(FILE *out)
             "Options:\n"
             "  --dump=tokens    print the token stream and exit\n"
             "  --dump=ast       print the abstract syntax tree and exit\n"
+            "  --dump=ir        print the intermediate representation and exit\n"
             "  -h, --help       show this help and exit\n"
             "  --version        show version and exit\n");
 }
@@ -50,6 +53,8 @@ static int parse_options(int argc, char **argv, Options *opts)
             opts->dump = DUMP_TOKENS;
         } else if (strcmp(arg, "--dump=ast") == 0) {
             opts->dump = DUMP_AST;
+        } else if (strcmp(arg, "--dump=ir") == 0) {
+            opts->dump = DUMP_IR;
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "cslint: unknown option '%s'\n", arg);
             return 2;
@@ -100,8 +105,11 @@ static bool process_file(const Options *opts, const char *path, DiagEngine *diag
         return true;
     }
 
-    fprintf(stderr, "cslint: %s: parsed %zu function(s); analysis is not implemented yet\n",
-            file->path, unit->funcs.len);
+    for (size_t i = 0; i < unit->funcs.len; i++) {
+        IrFunction *fn = lower_function(arena, unit, unit->funcs.items[i]);
+        if (opts->dump == DUMP_IR)
+            ir_print_function(stdout, fn);
+    }
     return true;
 }
 

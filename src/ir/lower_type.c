@@ -80,6 +80,12 @@ Type *lw_expr_type(Lowerer *lw, const Expr *expr)
     case EXPR_TERNARY:
         return lw_expr_type(lw, expr->ternary.then_expr);
     case EXPR_CALL: {
+        if (expr->call.callee->kind == EXPR_IDENT) {
+            const GlobalSymbol *sym = strmap_get(&lw->unit->symbols, expr->call.callee->name);
+            if (sym != NULL && sym->type != NULL && sym->type->kind == TY_FUNC && sym->type->base)
+                return sym->type->base;
+            return unknown_type(lw);
+        }
         Type *callee = lw_expr_type(lw, expr->call.callee);
         if (callee->kind == TY_POINTER && callee->base && callee->base->kind == TY_FUNC)
             callee = callee->base;

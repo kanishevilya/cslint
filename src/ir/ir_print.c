@@ -217,9 +217,12 @@ void ir_print_function(FILE *out, const IrFunction *fn)
         fputc('\n', out);
         for (size_t i = 0; i < block->instrs.len; i++) {
             const IrInstr *instr = block->instrs.items[i];
-            fputs("    ", out);
+            if (instr->loc.line > 0)
+                fprintf(out, "  %4d:%-4d ", instr->loc.line, instr->loc.col);
+            else
+                fputs("            ", out);
             ir_print_instr(out, fn, instr);
-            fprintf(out, "    @%d:%d\n", instr->loc.line, instr->loc.col);
+            fputc('\n', out);
         }
     }
     fputc('\n', out);

@@ -1,4 +1,5 @@
 #include "frontend/const_eval.h"
+#include "ir/libc.h"
 #include "ir/lower_internal.h"
 
 typedef enum PlaceKind {
@@ -357,31 +358,19 @@ static Operand lower_assign(Lowerer *lw, const Expr *expr, bool want_value)
 
 static Operand lower_logical_value(Lowerer *lw, const Expr *expr)
 {
-    bool is_and = expr->binary.op == BINOP_LOG_AND;
     Operand result = new_temp(lw, type_new(lw->arena, TY_INT));
-    BasicBlock *rhs_block = lw_new_block(lw, is_and ? "and.rhs" : "or.rhs");
-    BasicBlock *short_block = lw_new_block(lw, is_and ? "and.false" : "or.true");
-    BasicBlock *join = lw_new_block(lw, is_and ? "and.end" : "or.end");
+    BasicBlock *if_true = lw_new_block(lw, "logic.true");
+    BasicBlock *if_false = lw_new_block(lw, "logic.false");
+    BasicBlock *join = lw_new_block(lw, "logic.end");
 
-    Operand lhs = lower_expr(lw, expr->binary.lhs, true);
-    if (is_and)
-        lw_branch(lw, lhs, rhs_block, short_block, expr->loc);
-    else
-        lw_branch(lw, lhs, short_block, rhs_block, expr->loc);
+    lower_cond(lw, expr, if_true, if_false);
 
-    lw->cur = rhs_block;
-    Operand rhs = lower_expr(lw, expr->binary.rhs, true);
-    IrInstr *normalize = lw_emit(lw, IR_BINARY, expr->loc);
-    normalize->dst = result.var;
-    normalize->binop = BINOP_NE;
-    normalize->a = rhs;
-    normalize->b = opnd_int(0);
+    lw->cur = if_true;
+    store_to_var(lw, result.var, opnd_int(1), expr->loc, 0);
     lw_jump(lw, join, expr->loc, IR_FLAG_SYNTHETIC);
 
-    lw->cur = short_block;
-    IrInstr *constant = lw_emit(lw, IR_COPY, expr->loc);
-    constant->dst = result.var;
-    constant->a = opnd_int(is_and ? 0 : 1);
+    lw->cur = if_false;
+    store_to_var(lw, result.var, opnd_int(0), expr->loc, 0);
     lw_jump(lw, join, expr->loc, IR_FLAG_SYNTHETIC);
 
     lw->cur = join;
@@ -395,8 +384,7 @@ static Operand lower_ternary(Lowerer *lw, const Expr *expr)
     BasicBlock *else_block = lw_new_block(lw, "cond.else");
     BasicBlock *join = lw_new_block(lw, "cond.end");
 
-    Operand cond = lower_expr(lw, expr->ternary.cond, true);
-    lw_branch(lw, cond, then_block, else_block, expr->loc);
+    lower_cond(lw, expr->ternary.cond, then_block, else_block);
 
     lw->cur = then_block;
     store_to_var(lw, result.var, lower_expr(lw, expr->ternary.then_expr, true), expr->loc, 0);
@@ -424,6 +412,14 @@ static Operand lower_call(Lowerer *lw, const Expr *expr, bool want_value)
     call->callee = name;
     call->a = callee_value;
     call->args = args;
+
+    if (libc_is_noreturn(name)) {
+        IrInstr *end = lw_emit(lw, IR_UNREACHABLE, expr->loc);
+        end->flags |= IR_FLAG_SYNTHETIC;
+        lw_mark_loops_exit(lw);
+        lw->cur = lw_new_block(lw, "after.noreturn");
+        return opnd_none();
+    }
     if (!want_value)
         return opnd_none();
     Operand result = new_temp(lw, lw_expr_type(lw, expr));
@@ -563,4 +559,70 @@ void lower_var_init(Lowerer *lw, int var, const Expr *init, SrcLoc loc)
         return;
     }
     store_to_var(lw, var, lower_expr(lw, init, true), loc, flags);
+}
+
+static int pointer_var_of(Lowerer *lw, const Expr *expr)
+{
+    while (expr->kind == EXPR_CAST)
+        expr = expr->cast.operand;
+    if (expr->kind == EXPR_ASSIGN && expr->assign.op == BINOP_NONE)
+        expr = expr->assign.target;
+    if (expr->kind != EXPR_IDENT)
+        return -1;
+    NameInfo info = lw_resolve(lw, expr->name);
+    if (info.kind != NAME_VAR || !type_is_pointer(ir_var(lw->fn, info.var)->type))
+        return -1;
+    return info.var;
+}
+
+static bool is_null_constant(Lowerer *lw, const Expr *expr)
+{
+    long long value;
+    return const_eval_int(expr, &lw->unit->symbols, &value) && value == 0;
+}
+
+static NullTest match_null_test(Lowerer *lw, const Expr *cond)
+{
+    NullTest test = {-1, false};
+    if (cond->kind == EXPR_BINARY && (cond->binary.op == BINOP_EQ || cond->binary.op == BINOP_NE)) {
+        const Expr *other = NULL;
+        if (is_null_constant(lw, cond->binary.rhs))
+            other = cond->binary.lhs;
+        else if (is_null_constant(lw, cond->binary.lhs))
+            other = cond->binary.rhs;
+        if (other != NULL) {
+            test.var = pointer_var_of(lw, other);
+            test.true_means_null = cond->binary.op == BINOP_EQ;
+        }
+        return test;
+    }
+    test.var = pointer_var_of(lw, cond);
+    test.true_means_null = false;
+    return test;
+}
+
+void lower_cond(Lowerer *lw, const Expr *cond, BasicBlock *if_true, BasicBlock *if_false)
+{
+    if (cond->kind == EXPR_UNARY && cond->unary.op == UNOP_NOT) {
+        lower_cond(lw, cond->unary.operand, if_false, if_true);
+        return;
+    }
+    if (cond->kind == EXPR_BINARY && cond->binary.op == BINOP_LOG_AND) {
+        BasicBlock *rhs = lw_new_block(lw, "and.rhs");
+        lower_cond(lw, cond->binary.lhs, rhs, if_false);
+        lw->cur = rhs;
+        lower_cond(lw, cond->binary.rhs, if_true, if_false);
+        return;
+    }
+    if (cond->kind == EXPR_BINARY && cond->binary.op == BINOP_LOG_OR) {
+        BasicBlock *rhs = lw_new_block(lw, "or.rhs");
+        lower_cond(lw, cond->binary.lhs, if_true, rhs);
+        lw->cur = rhs;
+        lower_cond(lw, cond->binary.rhs, if_true, if_false);
+        return;
+    }
+
+    Operand value = lower_expr(lw, cond, true);
+    IrInstr *branch = lw_branch(lw, value, if_true, if_false, cond->loc);
+    branch->null_test = match_null_test(lw, cond);
 }
