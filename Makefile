@@ -26,7 +26,7 @@ SRC := $(shell find src -name '*.c' | sort)
 OBJ := $(SRC:src/%.c=$(BUILD)/obj/%.o)
 BIN := $(BUILD)/cslint
 
-.PHONY: all debug asan test test-asan clean help
+.PHONY: all debug asan test test-asan cfg clean help
 
 all: $(BIN)
 
@@ -49,10 +49,19 @@ test: all
 test-asan: asan
 	@CSLINT=build/asan/cslint tests/run_tests.sh
 
+cfg: all
+	@mkdir -p build/cfg
+	@for f in examples/*.c; do \
+		name=$$(basename $$f .c); \
+		$(BIN) --dot=build/cfg/$$name.dot $$f && \
+		dot -Tsvg build/cfg/$$name.dot -o build/cfg/$$name.svg && \
+		echo "build/cfg/$$name.svg"; \
+	done
+
 clean:
 	rm -rf build
 
 help:
-	@echo "Targets: all (default), debug, asan, test, test-asan, clean"
+	@echo "Targets: all (default), debug, asan, test, test-asan, cfg, clean"
 
 -include $(OBJ:.o=.d)
