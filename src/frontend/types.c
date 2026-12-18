@@ -83,7 +83,6 @@ const Field *struct_find_field(const StructDef *sdef, const char *name)
         const Field *f = &sdef->fields.items[i];
         if (f->name != NULL && strcmp(f->name, name) == 0)
             return f;
-        /* Anonymous nested struct/union: search inside it. */
         if (f->name == NULL && type_is_struct(f->type)) {
             const Field *inner = struct_find_field(f->type->sdef, name);
             if (inner != NULL)

@@ -1,6 +1,3 @@
-/*
- * Small helpers shared by every module.
- */
 #ifndef CSLINT_UTIL_COMMON_H
 #define CSLINT_UTIL_COMMON_H
 
@@ -17,8 +14,6 @@
 #define CSLINT_PRINTF(fmt_idx, args_idx)
 #endif
 
-/* Prints "cslint: fatal: <message>" and terminates the process.
- * Used only for unrecoverable situations such as running out of memory. */
 CSLINT_NORETURN void fatal(const char *fmt, ...) CSLINT_PRINTF(1, 2);
 
 #endif

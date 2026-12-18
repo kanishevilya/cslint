@@ -1,11 +1,3 @@
-# cslint — static analyzer for a subset of C.
-#
-# Usage:
-#   make            release build      -> build/cslint
-#   make debug      debug build        -> build/debug/cslint
-#   make asan       sanitizers build   -> build/asan/cslint
-#   make clean      remove build output
-
 CC    ?= cc
 MODE  ?= release
 

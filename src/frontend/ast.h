@@ -1,11 +1,3 @@
-/*
- * Abstract syntax tree.
- *
- * Every node carries the source location of its first token. Nodes are
- * allocated from an arena and never freed individually. Variant data lives
- * in anonymous unions (C11), so a binary expression is accessed as
- * e->binary.lhs and an if statement as s->if_.cond.
- */
 #ifndef CSLINT_FRONTEND_AST_H
 #define CSLINT_FRONTEND_AST_H
 
@@ -24,27 +16,23 @@ typedef struct Stmt Stmt;
 typedef VEC(Expr *) ExprVec;
 typedef VEC(Stmt *) StmtVec;
 
-/* ------------------------------------------------------------------------ */
-/* Expressions                                                              */
-/* ------------------------------------------------------------------------ */
-
 typedef enum ExprKind {
-    EXPR_INT,          /* 42, 'a' (character literals are folded to ints) */
-    EXPR_FLOAT,        /* 3.14 */
-    EXPR_STRING,       /* "text" */
-    EXPR_IDENT,        /* x */
-    EXPR_UNARY,        /* -x, !x, *p, &x, ++x, x++ */
-    EXPR_BINARY,       /* a + b, a && b */
-    EXPR_ASSIGN,       /* a = b, a += b */
-    EXPR_TERNARY,      /* c ? a : b */
-    EXPR_CALL,         /* f(a, b) */
-    EXPR_INDEX,        /* a[i] */
-    EXPR_MEMBER,       /* s.f, p->f */
-    EXPR_CAST,         /* (int)x */
-    EXPR_SIZEOF_TYPE,  /* sizeof(int) */
-    EXPR_SIZEOF_EXPR,  /* sizeof x */
-    EXPR_COMMA,        /* a, b */
-    EXPR_INIT_LIST,    /* {1, 2, 3} — only inside initializers */
+    EXPR_INT,
+    EXPR_FLOAT,
+    EXPR_STRING,
+    EXPR_IDENT,
+    EXPR_UNARY,
+    EXPR_BINARY,
+    EXPR_ASSIGN,
+    EXPR_TERNARY,
+    EXPR_CALL,
+    EXPR_INDEX,
+    EXPR_MEMBER,
+    EXPR_CAST,
+    EXPR_SIZEOF_TYPE,
+    EXPR_SIZEOF_EXPR,
+    EXPR_COMMA,
+    EXPR_INIT_LIST,
 } ExprKind;
 
 typedef enum UnaryOp {
@@ -61,7 +49,7 @@ typedef enum UnaryOp {
 } UnaryOp;
 
 typedef enum BinaryOp {
-    BINOP_NONE,        /* plain '=' in an assignment */
+    BINOP_NONE,
     BINOP_ADD,
     BINOP_SUB,
     BINOP_MUL,
@@ -86,10 +74,10 @@ struct Expr {
     ExprKind kind;
     SrcLoc loc;
     union {
-        unsigned long long int_value;                    /* EXPR_INT */
-        double float_value;                              /* EXPR_FLOAT */
-        const char *string;                              /* EXPR_STRING (raw, with quotes) */
-        const char *name;                                /* EXPR_IDENT */
+        unsigned long long int_value;
+        double float_value;
+        const char *string;
+        const char *name;
         struct { UnaryOp op; Expr *operand; } unary;
         struct { BinaryOp op; Expr *lhs; Expr *rhs; } binary;
         struct { BinaryOp op; Expr *target; Expr *value; } assign;
@@ -98,16 +86,12 @@ struct Expr {
         struct { Expr *base; Expr *index; } index;
         struct { Expr *base; const char *field; bool arrow; } member;
         struct { Type *type; Expr *operand; } cast;
-        Type *sizeof_type;                               /* EXPR_SIZEOF_TYPE */
-        Expr *sizeof_expr;                               /* EXPR_SIZEOF_EXPR */
+        Type *sizeof_type;
+        Expr *sizeof_expr;
         struct { Expr *lhs; Expr *rhs; } comma;
-        ExprVec elems;                                   /* EXPR_INIT_LIST */
+        ExprVec elems;
     };
 };
-
-/* ------------------------------------------------------------------------ */
-/* Declarations and statements                                              */
-/* ------------------------------------------------------------------------ */
 
 typedef enum StorageClass {
     STORAGE_NONE,
@@ -119,17 +103,17 @@ typedef enum StorageClass {
 typedef struct VarDecl {
     const char *name;
     Type *type;
-    Expr *init;            /* NULL if there is no initializer */
+    Expr *init;
     StorageClass storage;
-    SrcLoc loc;            /* location of the name */
+    SrcLoc loc;
 } VarDecl;
 
 typedef VEC(VarDecl *) VarDeclVec;
 
 typedef enum StmtKind {
-    STMT_BLOCK,            /* { ... } */
-    STMT_DECL,             /* int a = 1, *p; */
-    STMT_EXPR,             /* f(x); */
+    STMT_BLOCK,
+    STMT_DECL,
+    STMT_EXPR,
     STMT_IF,
     STMT_WHILE,
     STMT_DO_WHILE,
@@ -138,9 +122,9 @@ typedef enum StmtKind {
     STMT_CONTINUE,
     STMT_RETURN,
     STMT_SWITCH,
-    STMT_CASE,             /* case 1: stmt */
-    STMT_DEFAULT,          /* default: stmt */
-    STMT_EMPTY,            /* ; */
+    STMT_CASE,
+    STMT_DEFAULT,
+    STMT_EMPTY,
 } StmtKind;
 
 struct Stmt {
@@ -148,28 +132,24 @@ struct Stmt {
     SrcLoc loc;
     union {
         struct { StmtVec items; SrcLoc end_loc; } block;
-        VarDeclVec decls;                                    /* STMT_DECL */
-        Expr *expr;                                          /* STMT_EXPR */
+        VarDeclVec decls;
+        Expr *expr;
         struct { Expr *cond; Stmt *then_stmt; Stmt *else_stmt; } if_;
-        struct { Expr *cond; Stmt *body; } while_;           /* while and do-while */
+        struct { Expr *cond; Stmt *body; } while_;
         struct { Stmt *init; Expr *cond; Expr *step; Stmt *body; } for_;
-        Expr *return_value;                                  /* STMT_RETURN, may be NULL */
+        Expr *return_value;
         struct { Expr *cond; Stmt *body; } switch_;
-        struct { Expr *value; Stmt *body; } case_;           /* case (value) / default (NULL) */
+        struct { Expr *value; Stmt *body; } case_;
     };
 };
 
-/* ------------------------------------------------------------------------ */
-/* Translation unit                                                         */
-/* ------------------------------------------------------------------------ */
-
 typedef struct FuncDef {
     const char *name;
-    Type *type;            /* TY_FUNC: return type and parameters */
-    Stmt *body;            /* STMT_BLOCK */
+    Type *type;
+    Stmt *body;
     bool is_static;
-    SrcLoc loc;            /* location of the name */
-    SrcLoc end_loc;        /* location of the closing brace */
+    SrcLoc loc;
+    SrcLoc end_loc;
 } FuncDef;
 
 typedef VEC(FuncDef *) FuncDefVec;
@@ -180,12 +160,11 @@ typedef enum GlobalKind {
     GLOBAL_ENUM_CONST,
 } GlobalKind;
 
-/* Everything declared at file scope that a function body may refer to. */
 typedef struct GlobalSymbol {
     GlobalKind kind;
     const char *name;
     Type *type;
-    long long value;       /* GLOBAL_ENUM_CONST */
+    long long value;
     SrcLoc loc;
 } GlobalSymbol;
 
@@ -193,14 +172,12 @@ typedef struct TranslationUnit {
     const SourceFile *file;
     FuncDefVec funcs;
     VarDeclVec globals;
-    StrMap symbols;        /* name -> GlobalSymbol* */
+    StrMap symbols;
 } TranslationUnit;
 
-/* Constructors. */
 Expr *expr_new(Arena *arena, ExprKind kind, SrcLoc loc);
 Stmt *stmt_new(Arena *arena, StmtKind kind, SrcLoc loc);
 
-/* Short names used by printers and diagnostics: "+", "&&", "++". */
 const char *unary_op_name(UnaryOp op);
 const char *binary_op_name(BinaryOp op);
 

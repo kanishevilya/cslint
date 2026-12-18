@@ -1,10 +1,3 @@
-/*
- * Tokens of the supported C subset.
- *
- * The list of token kinds is written once as an X-macro; it expands into the
- * TokenKind enum and into the table of printable names, so the two can
- * never get out of sync.
- */
 #ifndef CSLINT_FRONTEND_TOKEN_H
 #define CSLINT_FRONTEND_TOKEN_H
 
@@ -14,14 +7,12 @@
 #include "util/vec.h"
 
 #define TOKEN_LIST(X)                                                          \
-    /* special */                                                              \
     X(EOF, "end of file")                                                      \
     X(IDENT, "identifier")                                                     \
     X(INT_LIT, "integer literal")                                              \
     X(FLOAT_LIT, "floating literal")                                           \
     X(CHAR_LIT, "character literal")                                           \
     X(STRING_LIT, "string literal")                                            \
-    /* keywords: must stay between KW_AUTO and KW_NORETURN */                  \
     X(KW_AUTO, "auto")                                                         \
     X(KW_BOOL, "_Bool")                                                        \
     X(KW_BREAK, "break")                                                       \
@@ -58,7 +49,6 @@
     X(KW_VOLATILE, "volatile")                                                 \
     X(KW_WHILE, "while")                                                       \
     X(KW_NORETURN, "_Noreturn")                                                \
-    /* punctuators */                                                          \
     X(LPAREN, "(")                                                             \
     X(RPAREN, ")")                                                             \
     X(LBRACE, "{")                                                             \
@@ -118,20 +108,17 @@ typedef enum TokenKind {
 
 typedef struct Token {
     TokenKind kind;
-    const char *start;    /* points into the source text */
+    const char *start;
     size_t length;
     SrcLoc loc;
-    /* Decoded value of numeric and character literals. */
     unsigned long long int_value;
     double float_value;
 } Token;
 
 typedef VEC(Token) TokenVec;
 
-/* Human-readable spelling: "(" for TOK_LPAREN, "identifier" for TOK_IDENT. */
 const char *token_kind_name(TokenKind kind);
 
-/* Returns the keyword kind for an identifier-like word, or TOK_IDENT. */
 TokenKind token_keyword_kind(const char *word, size_t length);
 
 #endif

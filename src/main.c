@@ -1,10 +1,8 @@
-/*
- * cslint — entry point and command line interface.
- */
 #include <stdio.h>
 #include <string.h>
 
 #include "frontend/lexer.h"
+#include "frontend/parser.h"
 #include "util/arena.h"
 #include "util/diag.h"
 #include "util/source.h"
@@ -18,7 +16,7 @@ typedef enum DumpMode {
 
 typedef struct Options {
     DumpMode dump;
-    char **files;           /* input paths (reuses argv storage) */
+    char **files;
     int file_count;
 } Options;
 
@@ -33,7 +31,6 @@ static void print_usage(FILE *out)
             "  --version        show version and exit\n");
 }
 
-/* Returns 0 on success, 2 on a usage error, -1 if the program should exit 0. */
 static int parse_options(int argc, char **argv, Options *opts)
 {
     memset(opts, 0, sizeof(*opts));
@@ -72,7 +69,6 @@ static void dump_tokens(const TokenVec *tokens)
     }
 }
 
-/* Processes one input file. Returns false if it could not be analyzed. */
 static bool process_file(const Options *opts, const char *path, DiagEngine *diags, Arena *arena)
 {
     const char *error = NULL;
@@ -91,8 +87,13 @@ static bool process_file(const Options *opts, const char *path, DiagEngine *diag
         return true;
     }
 
-    fprintf(stderr, "cslint: analysis is not implemented yet\n");
-    return false;
+    TranslationUnit *unit = parse_translation_unit(arena, file, &tokens, diags);
+    if (unit == NULL)
+        return false;
+
+    fprintf(stderr, "cslint: %s: parsed %zu function(s); analysis is not implemented yet\n",
+            file->path, unit->funcs.len);
+    return true;
 }
 
 int main(int argc, char **argv)

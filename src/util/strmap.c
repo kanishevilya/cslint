@@ -2,7 +2,6 @@
 
 #include <string.h>
 
-/* FNV-1a: simple and good enough for identifiers. */
 static uint32_t hash_bytes(const char *s, size_t len)
 {
     uint32_t h = 2166136261u;
@@ -21,7 +20,6 @@ void strmap_init(StrMap *map, Arena *arena)
     map->count = 0;
 }
 
-/* Returns the slot holding `key`, or the empty slot where it would go. */
 static StrMapEntry *find_slot(StrMapEntry *entries, size_t capacity,
                               const char *key, size_t len, uint32_t hash)
 {
@@ -50,7 +48,6 @@ static void grow(StrMap *map)
 
 void strmap_put(StrMap *map, const char *key, void *value)
 {
-    /* Keep the load factor below 3/4 so probing stays short. */
     if ((map->count + 1) * 4 > map->capacity * 3)
         grow(map);
 

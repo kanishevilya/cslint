@@ -30,7 +30,6 @@ SourceFile *source_from_string(Arena *arena, const char *name, const char *text,
     return file;
 }
 
-/* Reads a whole stream into an arena buffer. */
 static char *read_stream(Arena *arena, FILE *fp, size_t *len_out)
 {
     size_t cap = 4096, len = 0;
@@ -88,7 +87,7 @@ const char *source_line(const SourceFile *file, int line, size_t *len_out)
     while (end < file->length && file->text[end] != '\n')
         end++;
     if (end > start && file->text[end - 1] == '\r')
-        end--;                                   /* tolerate CRLF files */
+        end--;
     *len_out = end - start;
     return file->text + start;
 }

@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ANSI escape sequences, same palette as GCC. */
 #define COLOR_RESET   "\033[0m"
 #define COLOR_BOLD    "\033[1m"
 #define COLOR_RED     "\033[1;31m"
@@ -103,10 +102,6 @@ static void print_header(const DiagEngine *engine, FILE *out, const SourceFile *
     fputc('\n', out);
 }
 
-/* Prints the source line and a caret under the column:
- *    12 |     return x;
- *       |            ^
- */
 static void print_snippet(const DiagEngine *engine, FILE *out, const SourceFile *file, SrcLoc loc)
 {
     size_t len = 0;
@@ -116,7 +111,6 @@ static void print_snippet(const DiagEngine *engine, FILE *out, const SourceFile 
 
     fprintf(out, "%5d | %.*s\n", loc.line, (int)len, line);
     fprintf(out, "      | ");
-    /* Reproduce tabs so the caret lines up with the text above. */
     for (int i = 0; i + 1 < loc.col && (size_t)i < len; i++)
         fputc(line[i] == '\t' ? '\t' : ' ', out);
     fprintf(out, "%s^%s\n", paint(engine, COLOR_GREEN), paint(engine, COLOR_RESET));

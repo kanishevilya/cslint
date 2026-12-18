@@ -10,10 +10,10 @@
 #define ARENA_ALIGNMENT (sizeof(max_align_t))
 
 struct ArenaChunk {
-    ArenaChunk *prev;       /* chunks form a stack: newest first */
+    ArenaChunk *prev;
     size_t capacity;
     size_t used;
-    unsigned char data[];   /* flexible array member */
+    unsigned char data[];
 };
 
 static ArenaChunk *chunk_new(size_t capacity, ArenaChunk *prev)
@@ -46,7 +46,6 @@ void arena_destroy(Arena *arena)
     arena->bytes_reserved = 0;
 }
 
-/* Number of padding bytes needed so that (base + used + padding) is aligned. */
 static size_t padding_for(const ArenaChunk *chunk)
 {
     uintptr_t addr = (uintptr_t)(chunk->data + chunk->used);
@@ -61,7 +60,6 @@ void *arena_alloc(Arena *arena, size_t size)
 
     ArenaChunk *chunk = arena->head;
     if (chunk == NULL || chunk->used + padding_for(chunk) + size > chunk->capacity) {
-        /* A big request gets a chunk of its own size; small ones share. */
         size_t capacity = arena->chunk_size;
         if (size + ARENA_ALIGNMENT > capacity)
             capacity = size + ARENA_ALIGNMENT;
@@ -99,8 +97,6 @@ char *arena_strdup(Arena *arena, const char *s)
 
 char *arena_sprintf(Arena *arena, const char *fmt, ...)
 {
-    /* Explicit check: also keeps GCC from warning about a NULL format
-     * string when the sanitizers are enabled. */
     if (fmt == NULL)
         fatal("arena_sprintf: NULL format string");
 
@@ -128,7 +124,6 @@ ArenaMark arena_mark(const Arena *arena)
 
 void arena_reset_to(Arena *arena, ArenaMark mark)
 {
-    /* Free every chunk created after the mark was taken. */
     while (arena->head != NULL && arena->head != mark.chunk) {
         ArenaChunk *prev = arena->head->prev;
         arena->bytes_reserved -= arena->head->capacity;

@@ -9,17 +9,13 @@ typedef struct Lexer {
     Arena *arena;
     const SourceFile *file;
     DiagEngine *diags;
-    const char *pos;          /* current character */
+    const char *pos;
     const char *end;
     int line;
-    const char *line_start;   /* used to compute columns */
-    bool at_line_start;       /* only whitespace seen on this line so far */
+    const char *line_start;
+    bool at_line_start;
     bool failed;
 } Lexer;
-
-/* ------------------------------------------------------------------------ */
-/* Character helpers                                                        */
-/* ------------------------------------------------------------------------ */
 
 static char peek(const Lexer *lx, size_t ahead)
 {
@@ -62,21 +58,15 @@ static bool is_ident_char(char c)
     return isalnum((unsigned char)c) || c == '_';
 }
 
-/* ------------------------------------------------------------------------ */
-/* Whitespace, comments and preprocessor lines                              */
-/* ------------------------------------------------------------------------ */
-
-/* Skips a preprocessor line, honouring backslash-newline continuations. */
 static void skip_directive(Lexer *lx)
 {
     while (lx->pos < lx->end && *lx->pos != '\n') {
         if (*lx->pos == '\\' && peek(lx, 1) == '\n')
-            advance(lx);          /* the newline is consumed below */
+            advance(lx);
         advance(lx);
     }
 }
 
-/* Returns false if an unterminated block comment was found. */
 static bool skip_trivia(Lexer *lx)
 {
     for (;;) {
@@ -105,10 +95,6 @@ static bool skip_trivia(Lexer *lx)
         }
     }
 }
-
-/* ------------------------------------------------------------------------ */
-/* Literals                                                                 */
-/* ------------------------------------------------------------------------ */
 
 static void lex_number(Lexer *lx, Token *tok)
 {
@@ -140,7 +126,6 @@ static void lex_number(Lexer *lx, Token *tok)
     }
     const char *digits_end = lx->pos;
 
-    /* Suffixes: u, l, ll (integers); f, l (floats). */
     while (strchr("uUlLfF", peek(lx, 0)) != NULL && peek(lx, 0) != '\0') {
         if (peek(lx, 0) == 'f' || peek(lx, 0) == 'F')
             is_float = true;
@@ -153,11 +138,10 @@ static void lex_number(Lexer *lx, Token *tok)
         tok->float_value = strtod(digits, NULL);
     } else {
         tok->kind = TOK_INT_LIT;
-        tok->int_value = strtoull(digits, NULL, 0);   /* base 0: dec, hex, octal */
+        tok->int_value = strtoull(digits, NULL, 0);
     }
 }
 
-/* Decodes one (possibly escaped) character inside a char/string literal. */
 static unsigned long long lex_escape(Lexer *lx)
 {
     char c = peek(lx, 0);
@@ -186,7 +170,7 @@ static unsigned long long lex_escape(Lexer *lx)
         return value;
     }
     default:
-        if (e >= '0' && e <= '7') {           /* octal: \0, \12, \177 */
+        if (e >= '0' && e <= '7') {
             unsigned long long value = (unsigned)(e - '0');
             for (int i = 0; i < 2 && peek(lx, 0) >= '0' && peek(lx, 0) <= '7'; i++) {
                 value = value * 8 + (unsigned)(peek(lx, 0) - '0');
@@ -194,14 +178,14 @@ static unsigned long long lex_escape(Lexer *lx)
             }
             return value;
         }
-        return (unsigned char)e;              /* \\, \', \", \? */
+        return (unsigned char)e;
     }
 }
 
 static void lex_quoted(Lexer *lx, Token *tok, char quote)
 {
     SrcLoc start = tok->loc;
-    advance(lx);                              /* opening quote */
+    advance(lx);
     unsigned long long value = 0;
     while (lx->pos < lx->end && peek(lx, 0) != quote && peek(lx, 0) != '\n')
         value = lex_escape(lx);
@@ -210,16 +194,11 @@ static void lex_quoted(Lexer *lx, Token *tok, char quote)
                                          : "unterminated character literal");
         return;
     }
-    advance(lx);                              /* closing quote */
+    advance(lx);
     tok->kind = quote == '"' ? TOK_STRING_LIT : TOK_CHAR_LIT;
-    tok->int_value = value;                   /* last char; meaningful for 'c' */
+    tok->int_value = value;
 }
 
-/* ------------------------------------------------------------------------ */
-/* Punctuators                                                              */
-/* ------------------------------------------------------------------------ */
-
-/* Longest punctuators first so that "<<=" wins over "<<" and "<". */
 static const struct {
     const char *text;
     TokenKind kind;
@@ -254,10 +233,6 @@ static bool lex_punctuator(Lexer *lx, Token *tok)
     }
     return false;
 }
-
-/* ------------------------------------------------------------------------ */
-/* Driver                                                                   */
-/* ------------------------------------------------------------------------ */
 
 bool lex_file(Arena *arena, const SourceFile *file, DiagEngine *diags, TokenVec *out)
 {
