@@ -1,0 +1,18 @@
+function classify
+  vars: c(param) kind(local)
+bb0 [entry]
+     4:9    decl kind
+     4:9    kind = 0
+     5:13   switch c [0: bb2, 1: bb3, default: bb4]
+bb1 [switch.end]    preds: bb3 bb4
+    14:5    return kind
+bb2 [switch.case]    preds: bb0
+     7:9    kind = 1
+            jump bb3
+bb3 [switch.case]    preds: bb0 bb2
+     9:9    kind = kind + 2
+    10:9    jump bb1
+bb4 [switch.default]    preds: bb0
+    12:9    kind = -1
+            jump bb1
+bb5 [exit]    preds: bb1

@@ -1,0 +1,19 @@
+function places
+  vars: p(param) i(param) a(local) local(local,&) q(local)
+bb0 [entry]
+     6:9    decl a
+     6:9    a = {1, 2, 3, 4}
+     7:18   decl local
+     8:15   t1 = a[i]
+     8:5    local.x = t1
+     9:15   t2 = load p->y
+     9:5    local.y = t2
+    10:14   t3 = local.x
+    10:24   t4 = a[0]
+    10:14   t5 = t3 + t4
+    10:5    store p[i].x = t5
+    11:10   decl q
+    11:10   q = &local.y
+    12:12   t7 = load *q
+    12:5    return t7
+bb1 [exit]    preds: bb0

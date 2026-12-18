@@ -1,0 +1,19 @@
+function null_tests
+  vars: p(param) q(local)
+bb0 [entry]
+     6:11   decl q
+     7:10   q = call malloc(8)
+     7:10   t2 = q == NULL
+     7:10   branch t2 ? bb1 : bb2    ; true means q == NULL
+bb1 [if.then]    preds: bb0
+     8:9    return 1
+bb2 [if.end]    preds: bb0
+     9:10   branch p ? bb4 : bb3    ; true means p != NULL
+bb3 [if.then]    preds: bb2
+    10:9    call free(q)
+    11:9    call exit(2)
+    11:9    unreachable
+bb4 [if.end]    preds: bb2
+    13:5    call free(q)
+    14:5    return 0
+bb5 [exit]    preds: bb1 bb4

@@ -168,11 +168,44 @@ static void lower_decl(Lowerer *lw, const Stmt *stmt)
     }
 }
 
+static bool constant_condition(Lowerer *lw, const Expr *cond, bool *value)
+{
+    long long v;
+    if (!const_eval_int(cond, &lw->unit->symbols, &v))
+        return false;
+    *value = v != 0;
+    return true;
+}
+
+static size_t record_const_cond(Lowerer *lw, ConstCondKind kind, SrcLoc loc, bool value)
+{
+    ConstCond fact = {kind, loc, value, false};
+    vec_push(lw->arena, &lw->fn->const_conds, fact);
+    return lw->fn->const_conds.len - 1;
+}
+
+#define NO_FACT ((size_t)-1)
+
+static void set_loop_exit(Lowerer *lw, size_t fact, bool has_exit)
+{
+    if (fact != NO_FACT)
+        lw->fn->const_conds.items[fact].loop_has_exit = has_exit;
+}
+
 static void lower_if(Lowerer *lw, const Stmt *stmt)
 {
     BasicBlock *then_block = lw_new_block(lw, "if.then");
     BasicBlock *else_block = stmt->if_.else_stmt ? lw_new_block(lw, "if.else") : NULL;
     BasicBlock *end = lw_new_block(lw, "if.end");
+
+    bool value;
+    if (constant_condition(lw, stmt->if_.cond, &value)) {
+        record_const_cond(lw, CONST_COND_IF, stmt->if_.cond->loc, value);
+        if (!value)
+            then_block->suppress_unreachable = true;
+        else if (else_block != NULL)
+            else_block->suppress_unreachable = true;
+    }
 
     lower_cond(lw, stmt->if_.cond, then_block, else_block ? else_block : end);
 
@@ -194,6 +227,13 @@ static void lower_while(Lowerer *lw, const Stmt *stmt)
     BasicBlock *body = lw_new_block(lw, "while.body");
     BasicBlock *end = lw_new_block(lw, "while.end");
 
+    size_t fact = NO_FACT;
+    bool value;
+    if (constant_condition(lw, stmt->while_.cond, &value)) {
+        fact = record_const_cond(lw, CONST_COND_LOOP, stmt->while_.cond->loc, value);
+        body->suppress_unreachable = !value;
+    }
+
     lw_continue_in(lw, cond_block);
     lower_cond(lw, stmt->while_.cond, body, end);
 
@@ -203,6 +243,7 @@ static void lower_while(Lowerer *lw, const Stmt *stmt)
     lower_stmt(lw, stmt->while_.body);
     finish_into(lw, cond_block);
     pop_frame(lw);
+    set_loop_exit(lw, fact, frame.has_exit);
 
     lw->cur = end;
 }
@@ -213,12 +254,18 @@ static void lower_do_while(Lowerer *lw, const Stmt *stmt)
     BasicBlock *cond_block = lw_new_block(lw, "do.cond");
     BasicBlock *end = lw_new_block(lw, "do.end");
 
+    size_t fact = NO_FACT;
+    bool value;
+    if (constant_condition(lw, stmt->while_.cond, &value))
+        fact = record_const_cond(lw, CONST_COND_DO_WHILE, stmt->while_.cond->loc, value);
+
     lw_continue_in(lw, body);
     JumpFrame frame;
     push_frame(lw, &frame, FRAME_LOOP, end, cond_block);
     lower_stmt(lw, stmt->while_.body);
     finish_into(lw, cond_block);
     pop_frame(lw);
+    set_loop_exit(lw, fact, frame.has_exit);
 
     lw->cur = cond_block;
     lower_cond(lw, stmt->while_.cond, body, end);
@@ -236,12 +283,20 @@ static void lower_for(Lowerer *lw, const Stmt *stmt)
     BasicBlock *step = lw_new_block(lw, "for.step");
     BasicBlock *end = lw_new_block(lw, "for.end");
 
-    lw_continue_in(lw, cond_block);
-    if (stmt->for_.cond != NULL) {
-        lower_cond(lw, stmt->for_.cond, body, end);
-    } else {
-        lw_jump(lw, body, stmt->loc, IR_FLAG_SYNTHETIC);
+    size_t fact = NO_FACT;
+    bool value;
+    if (stmt->for_.cond == NULL) {
+        fact = record_const_cond(lw, CONST_COND_LOOP, stmt->loc, true);
+    } else if (constant_condition(lw, stmt->for_.cond, &value)) {
+        fact = record_const_cond(lw, CONST_COND_LOOP, stmt->for_.cond->loc, value);
+        body->suppress_unreachable = !value;
     }
+
+    lw_continue_in(lw, cond_block);
+    if (stmt->for_.cond != NULL)
+        lower_cond(lw, stmt->for_.cond, body, end);
+    else
+        lw_jump(lw, body, stmt->loc, IR_FLAG_SYNTHETIC);
 
     JumpFrame frame;
     push_frame(lw, &frame, FRAME_LOOP, end, step);
@@ -249,6 +304,7 @@ static void lower_for(Lowerer *lw, const Stmt *stmt)
     lower_stmt(lw, stmt->for_.body);
     finish_into(lw, step);
     pop_frame(lw);
+    set_loop_exit(lw, fact, frame.has_exit);
 
     lw->cur = step;
     if (stmt->for_.step != NULL)

@@ -1,0 +1,24 @@
+function expressions
+  vars: a(param) b(param) c(param) x(local) y(local)
+bb0 [entry]
+     4:9    decl x
+     4:17   t1 = b * c
+     4:9    x = a + t1
+     5:9    decl y
+     5:9    y = -x
+     6:5    x = x + 2
+     7:9    t5 = x
+     7:9    x = x + 1
+     7:15   y = y + 1
+     7:5    y = t5 + y
+     8:12   t10 = x > y
+     8:12   branch t10 ? bb1 : bb2
+bb1 [cond.then]    preds: bb0
+     8:12   t9 = x
+     8:12   jump bb3
+bb2 [cond.else]    preds: bb0
+     8:12   t9 = y
+     8:12   jump bb3
+bb3 [cond.end]    preds: bb1 bb2
+     8:5    return t9
+bb4 [exit]    preds: bb3

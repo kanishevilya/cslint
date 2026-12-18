@@ -205,10 +205,17 @@ void ir_print_function(FILE *out, const IrFunction *fn)
                 (var->flags & VAR_ADDR_TAKEN) ? ",&" : "");
     }
     fputc('\n', out);
+    for (size_t i = 0; i < fn->const_conds.len; i++) {
+        const ConstCond *c = &fn->const_conds.items[i];
+        fprintf(out, "  constant condition @%d:%d: always %s%s\n", c->loc.line, c->loc.col,
+                c->value ? "true" : "false",
+                c->kind == CONST_COND_IF ? "" : (c->loop_has_exit ? " (loop has exit)" : " (no exit)"));
+    }
 
     for (size_t b = 0; b < fn->blocks.len; b++) {
         const BasicBlock *block = fn->blocks.items[b];
-        fprintf(out, "bb%d [%s]", block->id, block->label ? block->label : "");
+        fprintf(out, "bb%d [%s]%s", block->id, block->label ? block->label : "",
+                block->suppress_unreachable ? " (dead on purpose)" : "");
         if (block->preds.len > 0) {
             fputs("    preds:", out);
             for (size_t i = 0; i < block->preds.len; i++)

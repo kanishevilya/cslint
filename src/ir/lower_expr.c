@@ -622,6 +622,12 @@ void lower_cond(Lowerer *lw, const Expr *cond, BasicBlock *if_true, BasicBlock *
         return;
     }
 
+    long long constant;
+    if (const_eval_int(cond, &lw->unit->symbols, &constant)) {
+        lw_jump(lw, constant ? if_true : if_false, cond->loc, IR_FLAG_SYNTHETIC);
+        return;
+    }
+
     Operand value = lower_expr(lw, cond, true);
     IrInstr *branch = lw_branch(lw, value, if_true, if_false, cond->loc);
     branch->null_test = match_null_test(lw, cond);

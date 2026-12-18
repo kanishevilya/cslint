@@ -57,5 +57,21 @@ $output"
     fi
 done
 
+for f in "$ROOT"/tests/ir/*.c; do
+    name=${f#"$ROOT"/}
+    expected=${f%.c}.ir
+    actual=$("$CSLINT" --dump=ir "$f" 2>&1)
+    if [ "${UPDATE:-0}" = "1" ]; then
+        printf '%s\n' "$actual" > "$expected"
+    fi
+    if [ ! -f "$expected" ]; then
+        not_ok "$name" "missing snapshot ${expected#"$ROOT"/} (run with UPDATE=1)"
+    elif [ "$(cat "$expected")" = "$actual" ]; then
+        ok
+    else
+        not_ok "$name" "$(diff -u "$expected" <(printf '%s\n' "$actual"))"
+    fi
+done
+
 echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]
