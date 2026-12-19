@@ -1,0 +1,23 @@
+function scopes
+  vars: n(param) x(local) i(local) x.2(local)
+bb0 [entry]
+     5:9    decl x
+     5:9    x = 1
+     6:14   decl i
+     6:14   i = 0
+            jump bb1
+bb1 [for.cond]    preds: bb0 bb3
+     6:21   t1 = i < n
+     6:21   branch t1 ? bb2 : bb4
+bb2 [for.body]    preds: bb1
+     7:13   decl x.2
+     7:13   x.2 = i * 2
+     8:9    n = n - x.2
+            jump bb3
+bb3 [for.step]    preds: bb2
+     6:28   i = i + 1
+     6:5    jump bb1
+bb4 [for.end]    preds: bb1
+    10:5    return x
+bb5 [exit]    preds: bb4
+

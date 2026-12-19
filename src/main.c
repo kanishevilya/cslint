@@ -13,7 +13,7 @@
 #include "util/diag.h"
 #include "util/source.h"
 
-#define CSLINT_VERSION "0.1.0"
+#define CSLINT_VERSION "1.0.0"
 
 typedef enum DumpMode {
     DUMP_NONE,
