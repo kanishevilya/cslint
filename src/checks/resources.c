@@ -57,6 +57,8 @@ static void clear_pts(const ResourceModel *m, Bitset *fact, int var)
 
 static void copy_pts(const ResourceModel *m, Bitset *fact, int dst, Operand src, bool keep)
 {
+    if (src.kind == OPND_VAR && src.var == dst)
+        return;
     if (!keep)
         clear_pts(m, fact, dst);
     if (src.kind != OPND_VAR)
@@ -111,6 +113,10 @@ static void transfer_call(const ResourceModel *m, const IrInstr *instr, Bitset *
 
     if (instr->dst < 0)
         return;
+    if (libc_returns_first_arg(callee)) {
+        copy_pts(m, fact, instr->dst, first, false);
+        return;
+    }
     clear_pts(m, fact, instr->dst);
     size_t r = resource_of_site(m, instr);
     if (r != (size_t)-1) {

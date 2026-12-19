@@ -68,6 +68,15 @@ bool libc_borrows_args(const char *name)
     return name_in(name, borrowers, ARRAY_LEN(borrowers));
 }
 
+bool libc_returns_first_arg(const char *name)
+{
+    static const char *const functions[] = {
+        "strcpy", "strncpy", "strcat", "strncat", "memcpy", "memmove", "memset",
+        "strchr", "strrchr", "strstr", "strpbrk", "memchr", "fgets",
+    };
+    return name_in(name, functions, ARRAY_LEN(functions));
+}
+
 const char *libc_release_function(ResourceKind kind)
 {
     switch (kind) {

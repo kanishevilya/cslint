@@ -37,6 +37,7 @@ typedef struct Options {
     CheckConfig checks;
     ColorMode color;
     DiagFormat format;
+    bool show_stats;
     const char *dot_path;
     char **files;
     int file_count;
@@ -55,6 +56,7 @@ static void print_usage(FILE *out)
             "  --list-checks    list all checks and exit\n"
             "  --color=WHEN     colorize output: auto (default), always, never\n"
             "  --format=brief   one line per warning, without source excerpts\n"
+            "  --stats          print statistics (functions, blocks, memory) at the end\n"
             "\n"
             "Debugging:\n"
             "  --dump=tokens    print the token stream and exit\n"
@@ -127,6 +129,8 @@ static int parse_options(int argc, char **argv, Options *opts)
             opts->color = COLOR_ALWAYS;
         } else if (strcmp(arg, "--color=never") == 0) {
             opts->color = COLOR_NEVER;
+        } else if (strcmp(arg, "--stats") == 0) {
+            opts->show_stats = true;
         } else if (strcmp(arg, "--format=brief") == 0) {
             opts->format = DIAG_FORMAT_BRIEF;
         } else if (strcmp(arg, "--format=full") == 0) {
@@ -162,13 +166,33 @@ static void dump_tokens(const TokenVec *tokens)
     }
 }
 
+typedef struct Stats {
+    size_t files;
+    size_t functions;
+    size_t blocks;
+    size_t instructions;
+    size_t peak_function_bytes;
+} Stats;
+
 typedef struct Run {
     const Options *opts;
     DiagEngine *diags;
     Arena *arena;
+    Arena *scratch;
     FILE *dot;
     int dot_clusters;
+    Stats stats;
 } Run;
+
+static void count_function(Stats *stats, const IrFunction *fn, size_t scratch_bytes)
+{
+    stats->functions++;
+    stats->blocks += fn->blocks.len;
+    for (size_t b = 0; b < fn->blocks.len; b++)
+        stats->instructions += fn->blocks.items[b]->instrs.len;
+    if (scratch_bytes > stats->peak_function_bytes)
+        stats->peak_function_bytes = scratch_bytes;
+}
 
 static bool process_file(Run *run, const char *path)
 {
@@ -202,17 +226,25 @@ static bool process_file(Run *run, const char *path)
         return true;
     }
 
+    run->stats.files++;
     for (size_t i = 0; i < unit->funcs.len; i++) {
         const FuncDef *def = unit->funcs.items[i];
         if (def->file != file)
             continue;
-        IrFunction *fn = lower_function(arena, unit, def);
+
+        ArenaMark mark = arena_mark(run->scratch);
+        size_t reserved_before = run->scratch->bytes_reserved;
+
+        IrFunction *fn = lower_function(run->scratch, unit, def);
         if (opts->dump == DUMP_IR)
             ir_print_function(stdout, fn);
         if (run->dot != NULL)
-            cfg_write_dot_function(run->dot, fn, run->dot_clusters++, arena);
+            cfg_write_dot_function(run->dot, fn, run->dot_clusters++, run->scratch);
         if (opts->dump == DUMP_NONE)
-            run_checks(fn, &opts->checks, diags, arena);
+            run_checks(fn, &opts->checks, diags, run->scratch);
+
+        count_function(&run->stats, fn, run->scratch->bytes_reserved - reserved_before);
+        arena_reset_to(run->scratch, mark);
     }
     return true;
 }
@@ -232,11 +264,18 @@ int main(int argc, char **argv)
     diags.use_color = opts.color == COLOR_ALWAYS ||
                       (opts.color == COLOR_AUTO && isatty(fileno(stderr)));
 
-    Run run = {&opts, &diags, &arena, NULL, 0};
+    Arena scratch;
+    arena_init(&scratch, 0);
+    Run run = {0};
+    run.opts = &opts;
+    run.diags = &diags;
+    run.arena = &arena;
+    run.scratch = &scratch;
     if (opts.dot_path != NULL) {
         run.dot = strcmp(opts.dot_path, "-") == 0 ? stdout : fopen(opts.dot_path, "w");
         if (run.dot == NULL) {
             fprintf(stderr, "cslint: cannot write '%s'\n", opts.dot_path);
+            arena_destroy(&scratch);
             arena_destroy(&arena);
             return 2;
         }
@@ -254,7 +293,17 @@ int main(int argc, char **argv)
         if (run.dot != stdout)
             fclose(run.dot);
     }
+    if (opts.show_stats) {
+        fprintf(stderr,
+                "cslint: %zu file(s), %zu function(s), %zu blocks, %zu instructions\n"
+                "cslint: memory: %zu KiB total, at most %zu KiB of scratch per function\n",
+                run.stats.files, run.stats.functions, run.stats.blocks, run.stats.instructions,
+                (arena.bytes_reserved + scratch.bytes_reserved) / 1024,
+                run.stats.peak_function_bytes / 1024);
+    }
+
     size_t warnings = diags.warning_count;
+    arena_destroy(&scratch);
     arena_destroy(&arena);
     if (!ok)
         return 2;

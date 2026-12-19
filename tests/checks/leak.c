@@ -96,3 +96,22 @@ int assignment_in_condition(void)
     free(line);
     return 0;
 }
+
+char *copy_string(const char *src)
+{
+    char *s = malloc(strlen(src) + 1);
+    if (!s)
+        return NULL;
+    s = strcpy(s, src);
+    return s;
+}
+
+int cleared(void)
+{
+    char *buf = malloc(16);
+    if (!buf)
+        return 1;
+    char *same = memset(buf, 0, 16);
+    free(same);
+    return 0;
+}

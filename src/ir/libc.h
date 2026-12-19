@@ -19,6 +19,8 @@ bool libc_is_realloc(const char *name);
 
 bool libc_borrows_args(const char *name);
 
+bool libc_returns_first_arg(const char *name);
+
 const char *libc_release_function(ResourceKind kind);
 
 #endif
