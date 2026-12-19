@@ -96,6 +96,8 @@ static const Pass passes[] = {
      {CHECK_UNUSED_VARIABLE, CHECK_UNUSED_BUT_SET_VARIABLE, CHECK_UNUSED_PARAMETER}, 3},
     {"constant-conditions", pass_constant_conditions,
      {CHECK_CONSTANT_CONDITION, CHECK_INFINITE_LOOP}, 2},
+    {"resources", pass_resources,
+     {CHECK_LEAK, CHECK_DOUBLE_FREE, CHECK_USE_AFTER_FREE, CHECK_MISMATCHED_DEALLOC}, 4},
 };
 
 static bool pass_needed(const Pass *pass, const CheckConfig *config)

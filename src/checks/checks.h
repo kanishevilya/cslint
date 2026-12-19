@@ -26,7 +26,15 @@
     X(CONSTANT_CONDITION, "constant-condition", true,                          \
       "condition of if/while/for that is always true or always false")         \
     X(INFINITE_LOOP, "infinite-loop", true,                                    \
-      "loop with a constant true condition and no way out")
+      "loop with a constant true condition and no way out")                    \
+    X(LEAK, "leak", true,                                                      \
+      "memory or file that is not released on some path")                      \
+    X(DOUBLE_FREE, "double-free", true,                                        \
+      "memory or file released twice")                                         \
+    X(USE_AFTER_FREE, "use-after-free", true,                                  \
+      "pointer used after its memory was released")                            \
+    X(MISMATCHED_DEALLOC, "mismatched-dealloc", true,                          \
+      "resource released with the wrong function (free on a FILE*)")
 
 typedef enum CheckId {
 #define X(id, name, on, description) CHECK_##id,
@@ -74,5 +82,6 @@ void pass_uninitialized(AnalysisContext *ctx);
 void pass_liveness(AnalysisContext *ctx);
 void pass_unused(AnalysisContext *ctx);
 void pass_constant_conditions(AnalysisContext *ctx);
+void pass_resources(AnalysisContext *ctx);
 
 #endif
