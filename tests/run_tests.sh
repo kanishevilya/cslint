@@ -73,5 +73,45 @@ for f in "$ROOT"/tests/ir/*.c; do
     fi
 done
 
+expected_pairs() {
+    awk '{
+        if (match($0, /expect: *[a-z-]+([ ,]+[a-z-]+)*/)) {
+            list = substr($0, RSTART + 7, RLENGTH - 7)
+            n = split(list, names, /[ ,]+/)
+            for (i = 1; i <= n; i++)
+                if (names[i] != "")
+                    print NR ":" names[i]
+        }
+    }' "$1" | sort
+}
+
+actual_pairs() {
+    sed -n 's/^[^:]*:\([0-9][0-9]*\):[0-9][0-9]*: warning: .*\[-W\([a-z-]*\)\]$/\1:\2/p' | sort
+}
+
+for f in "$ROOT"/tests/checks/*.c; do
+    [ -e "$f" ] || continue
+    name=${f#"$ROOT"/}
+    if [ "$have_cc" -eq 1 ] && ! "$CC_CHECK" -std=c11 -fsyntax-only -w "$f" 2>/dev/null; then
+        not_ok "$name" "not valid C according to $CC_CHECK"
+        continue
+    fi
+    output=$("$CSLINT" -Wall --format=brief --color=never "$f" 2>&1)
+    status=$?
+    if [ "$status" -eq 2 ]; then
+        not_ok "$name" "cslint failed:
+$output"
+        continue
+    fi
+    expected=$(expected_pairs "$f")
+    actual=$(printf '%s\n' "$output" | actual_pairs)
+    if [ "$expected" = "$actual" ]; then
+        ok
+    else
+        not_ok "$name" "$(diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") |
+            sed -e 's/^</missing:/' -e 's/^>/unexpected:/' | grep -E '^(missing|unexpected)')"
+    fi
+done
+
 echo "passed: $pass, failed: $fail"
 [ "$fail" -eq 0 ]

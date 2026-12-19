@@ -10,7 +10,11 @@
     X(UNREACHABLE_CODE, "unreachable-code", true,                              \
       "code that can never be executed")                                       \
     X(RETURN_TYPE, "return-type", true,                                        \
-      "non-void function that can end without returning a value")
+      "non-void function that can end without returning a value")              \
+    X(UNINITIALIZED, "uninitialized", true,                                    \
+      "variable read before it is assigned on every path")                     \
+    X(MAYBE_UNINITIALIZED, "maybe-uninitialized", true,                        \
+      "variable read before it is assigned on some path")
 
 typedef enum CheckId {
 #define X(id, name, on, description) CHECK_##id,
@@ -52,5 +56,6 @@ void check_note(AnalysisContext *ctx, Diagnostic *diag, SrcLoc loc, const char *
 void run_checks(const IrFunction *fn, const CheckConfig *config, DiagEngine *diags, Arena *arena);
 
 void pass_reachability(AnalysisContext *ctx);
+void pass_uninitialized(AnalysisContext *ctx);
 
 #endif

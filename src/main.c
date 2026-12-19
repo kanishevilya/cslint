@@ -32,6 +32,7 @@ typedef struct Options {
     DumpMode dump;
     CheckConfig checks;
     ColorMode color;
+    DiagFormat format;
     const char *dot_path;
     char **files;
     int file_count;
@@ -48,6 +49,7 @@ static void print_usage(FILE *out)
             "  -Wall            enable all checks, including those off by default\n"
             "  --list-checks    list all checks and exit\n"
             "  --color=WHEN     colorize output: auto (default), always, never\n"
+            "  --format=brief   one line per warning, without source excerpts\n"
             "\n"
             "Debugging:\n"
             "  --dump=tokens    print the token stream and exit\n"
@@ -113,6 +115,10 @@ static int parse_options(int argc, char **argv, Options *opts)
             opts->color = COLOR_ALWAYS;
         } else if (strcmp(arg, "--color=never") == 0) {
             opts->color = COLOR_NEVER;
+        } else if (strcmp(arg, "--format=brief") == 0) {
+            opts->format = DIAG_FORMAT_BRIEF;
+        } else if (strcmp(arg, "--format=full") == 0) {
+            opts->format = DIAG_FORMAT_FULL;
         } else if (strcmp(arg, "--dump=tokens") == 0) {
             opts->dump = DUMP_TOKENS;
         } else if (strcmp(arg, "--dump=ast") == 0) {
@@ -206,6 +212,7 @@ int main(int argc, char **argv)
     arena_init(&arena, 0);
     DiagEngine diags;
     diag_init(&diags, &arena);
+    diags.format = opts.format;
     diags.use_color = opts.color == COLOR_ALWAYS ||
                       (opts.color == COLOR_AUTO && isatty(fileno(stderr)));
 

@@ -74,6 +74,7 @@ typedef struct Pass {
 
 static const Pass passes[] = {
     {"reachability", pass_reachability, {CHECK_UNREACHABLE_CODE, CHECK_RETURN_TYPE}, 2},
+    {"uninitialized", pass_uninitialized, {CHECK_UNINITIALIZED, CHECK_MAYBE_UNINITIALIZED}, 2},
 };
 
 static bool pass_needed(const Pass *pass, const CheckConfig *config)

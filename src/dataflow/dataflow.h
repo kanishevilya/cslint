@@ -30,7 +30,7 @@ struct DataflowProblem {
     void (*edge)(const DataflowProblem *problem, const BasicBlock *from, const BasicBlock *to,
                  Bitset *fact);
 
-    void *ctx;
+    const void *ctx;
 };
 
 typedef struct DataflowResult {
