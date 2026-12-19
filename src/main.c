@@ -28,8 +28,12 @@ typedef enum ColorMode {
     COLOR_NEVER,
 } ColorMode;
 
+#define MAX_INCLUDE_DIRS 64
+
 typedef struct Options {
     DumpMode dump;
+    const char *include_dirs[MAX_INCLUDE_DIRS];
+    size_t include_dir_count;
     CheckConfig checks;
     ColorMode color;
     DiagFormat format;
@@ -44,6 +48,7 @@ static void print_usage(FILE *out)
             "Usage: cslint [options] <file.c>...\n"
             "\n"
             "Options:\n"
+            "  -I <dir>         also search <dir> for #include \"...\" headers\n"
             "  -W<check>        enable a check (see --list-checks)\n"
             "  -Wno-<check>     disable a check\n"
             "  -Wall            enable all checks, including those off by default\n"
@@ -101,6 +106,13 @@ static int parse_options(int argc, char **argv, Options *opts)
         } else if (strcmp(arg, "--version") == 0) {
             printf("cslint %s\n", CSLINT_VERSION);
             return -1;
+        } else if (strncmp(arg, "-I", 2) == 0) {
+            const char *dir = arg[2] != '\0' ? arg + 2 : (i + 1 < argc ? argv[++i] : NULL);
+            if (dir == NULL || opts->include_dir_count == MAX_INCLUDE_DIRS) {
+                fprintf(stderr, "cslint: bad or too many -I options\n");
+                return 2;
+            }
+            opts->include_dirs[opts->include_dir_count++] = dir;
         } else if (strcmp(arg, "--list-checks") == 0) {
             list_checks();
             return -1;
@@ -172,7 +184,8 @@ static bool process_file(Run *run, const char *path)
     }
 
     TokenVec tokens = {0};
-    if (!lex_file(arena, file, diags, &tokens))
+    LexOptions lex_options = {opts->include_dirs, opts->include_dir_count};
+    if (!lex_file(arena, file, diags, &lex_options, &tokens))
         return false;
 
     if (opts->dump == DUMP_TOKENS) {
@@ -190,7 +203,10 @@ static bool process_file(Run *run, const char *path)
     }
 
     for (size_t i = 0; i < unit->funcs.len; i++) {
-        IrFunction *fn = lower_function(arena, unit, unit->funcs.items[i]);
+        const FuncDef *def = unit->funcs.items[i];
+        if (def->file != file)
+            continue;
+        IrFunction *fn = lower_function(arena, unit, def);
         if (opts->dump == DUMP_IR)
             ir_print_function(stdout, fn);
         if (run->dot != NULL)

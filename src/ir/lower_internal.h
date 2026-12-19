@@ -58,6 +58,7 @@ typedef struct NameInfo {
 } NameInfo;
 
 NameInfo lw_resolve(Lowerer *lw, const char *name);
+bool lw_find_local(const Lowerer *lw, const char *name, int *var_out);
 void lw_mark_loops_exit(Lowerer *lw);
 
 Type *lw_expr_type(Lowerer *lw, const Expr *expr);

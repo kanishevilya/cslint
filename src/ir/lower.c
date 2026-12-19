@@ -77,6 +77,18 @@ static int global_var(Lowerer *lw, const char *name)
     return var;
 }
 
+bool lw_find_local(const Lowerer *lw, const char *name, int *var_out)
+{
+    for (const Scope *scope = lw->scope; scope != NULL; scope = scope->parent) {
+        void *slot = NULL;
+        if (strmap_find(&scope->names, name, &slot)) {
+            *var_out = (int)(intptr_t)slot - 1;
+            return true;
+        }
+    }
+    return false;
+}
+
 NameInfo lw_resolve(Lowerer *lw, const char *name)
 {
     NameInfo info = {NAME_VAR, -1, 0};
@@ -444,7 +456,7 @@ IrFunction *lower_function(Arena *arena, const TranslationUnit *unit, const Func
     Lowerer lw = {0};
     lw.arena = arena;
     lw.unit = unit;
-    lw.fn = ir_function_new(arena, def, unit->file);
+    lw.fn = ir_function_new(arena, def, def->file ? def->file : unit->file);
     strmap_init(&lw.globals, arena);
 
     push_scope(&lw);

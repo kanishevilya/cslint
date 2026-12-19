@@ -145,6 +145,7 @@ struct Stmt {
 
 typedef struct FuncDef {
     const char *name;
+    const SourceFile *file;
     Type *type;
     Stmt *body;
     bool is_static;

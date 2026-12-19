@@ -111,6 +111,7 @@ typedef struct Token {
     const char *start;
     size_t length;
     SrcLoc loc;
+    const SourceFile *file;
     unsigned long long int_value;
     double float_value;
 } Token;

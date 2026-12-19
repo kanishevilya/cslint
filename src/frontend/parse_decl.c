@@ -263,32 +263,8 @@ static long long parse_array_length(Parser *p)
     return const_eval_int(size, &p->unit->symbols, &value) ? value : -1;
 }
 
-Declarator parse_declarator(Parser *p, Type *base, DeclaratorMode mode)
+static Type *parse_suffixes(Parser *p, Type *type)
 {
-    Declarator d = {0};
-    d.loc = parser_cur(p)->loc;
-
-    Type *type = base;
-    while (parser_accept(p, TOK_STAR)) {
-        type = type_pointer_to(p->arena, type);
-        while (parser_at(p, TOK_KW_CONST) || parser_at(p, TOK_KW_VOLATILE) ||
-               parser_at(p, TOK_KW_RESTRICT)) {
-            if (parser_advance(p)->kind == TOK_KW_CONST)
-                type->is_const = true;
-        }
-    }
-
-    if (parser_at(p, TOK_LPAREN) && parser_peek(p, 1)->kind == TOK_STAR)
-        parser_error(p, parser_cur(p)->loc,
-                     "function pointers and parenthesized declarators are not supported");
-    if (parser_at(p, TOK_IDENT) && mode != DECLARATOR_ABSTRACT) {
-        const Token *name = parser_advance(p);
-        d.name = parser_token_text(p, name);
-        d.loc = name->loc;
-    } else if (mode == DECLARATOR_NAMED) {
-        parser_error(p, parser_cur(p)->loc, "expected identifier in declaration");
-    }
-
     SuffixVec suffixes = {0};
     for (;;) {
         Suffix suffix = {0};
@@ -315,8 +291,52 @@ Declarator parse_declarator(Parser *p, Type *base, DeclaratorMode mode)
             type->is_variadic = s->variadic;
         }
     }
+    return type;
+}
 
-    d.type = type;
+static bool at_nested_declarator(const Parser *p)
+{
+    return parser_at(p, TOK_LPAREN) && parser_peek(p, 1)->kind == TOK_STAR;
+}
+
+Declarator parse_declarator(Parser *p, Type *base, DeclaratorMode mode)
+{
+    Declarator d = {0};
+    d.loc = parser_cur(p)->loc;
+
+    Type *type = base;
+    while (parser_accept(p, TOK_STAR)) {
+        type = type_pointer_to(p->arena, type);
+        while (parser_at(p, TOK_KW_CONST) || parser_at(p, TOK_KW_VOLATILE) ||
+               parser_at(p, TOK_KW_RESTRICT)) {
+            if (parser_advance(p)->kind == TOK_KW_CONST)
+                type->is_const = true;
+        }
+    }
+
+    if (at_nested_declarator(p)) {
+        parser_advance(p);
+        size_t inner_start = p->pos;
+        parse_declarator(p, type, mode);
+        parser_expect(p, TOK_RPAREN, "to close the nested declarator");
+        Type *outer = parse_suffixes(p, type);
+        size_t resume = p->pos;
+
+        p->pos = inner_start;
+        Declarator inner = parse_declarator(p, outer, mode);
+        p->pos = resume;
+        return inner;
+    }
+
+    if (parser_at(p, TOK_IDENT) && mode != DECLARATOR_ABSTRACT) {
+        const Token *name = parser_advance(p);
+        d.name = parser_token_text(p, name);
+        d.loc = name->loc;
+    } else if (mode == DECLARATOR_NAMED) {
+        parser_error(p, parser_cur(p)->loc, "expected identifier in declaration");
+    }
+
+    d.type = parse_suffixes(p, type);
     return d;
 }
 

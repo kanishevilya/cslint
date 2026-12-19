@@ -402,6 +402,9 @@ static Operand lower_call(Lowerer *lw, const Expr *expr, bool want_value)
 {
     const Expr *callee = expr->call.callee;
     const char *name = callee->kind == EXPR_IDENT ? callee->name : NULL;
+    int local;
+    if (name != NULL && lw_find_local(lw, name, &local))
+        name = NULL;
     Operand callee_value = name ? opnd_none() : lower_expr(lw, callee, true);
 
     OperandVec args = {0};

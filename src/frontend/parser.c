@@ -63,7 +63,8 @@ void parser_error(Parser *p, SrcLoc loc, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(message, sizeof(message), fmt, ap);
     va_end(ap);
-    diag_emit(p->diags, p->file, SEV_ERROR, loc, NULL, "%s", message);
+    const SourceFile *file = parser_cur(p)->file ? parser_cur(p)->file : p->file;
+    diag_emit(p->diags, file, SEV_ERROR, loc, NULL, "%s", message);
     longjmp(p->bailout, 1);
 }
 
@@ -118,6 +119,7 @@ static void parse_function_definition(Parser *p, const DeclSpec *spec, const Dec
 {
     FuncDef *fn = ARENA_NEW(p->arena, FuncDef);
     fn->name = d->name;
+    fn->file = parser_cur(p)->file ? parser_cur(p)->file : p->file;
     fn->type = d->type;
     fn->is_static = spec->storage == STORAGE_STATIC;
     fn->loc = d->loc;

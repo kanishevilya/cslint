@@ -5,10 +5,23 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "util/strmap.h"
+
+typedef struct IncludeContext {
+    Arena *arena;
+    DiagEngine *diags;
+    const LexOptions *options;
+    StrMap seen;
+    int depth;
+    bool failed;
+} IncludeContext;
+
 typedef struct Lexer {
     Arena *arena;
     const SourceFile *file;
     DiagEngine *diags;
+    IncludeContext *includes;
+    TokenVec *out;
     const char *pos;
     const char *end;
     int line;
@@ -58,8 +71,57 @@ static bool is_ident_char(char c)
     return isalnum((unsigned char)c) || c == '_';
 }
 
+static bool lex_into(IncludeContext *ctx, const SourceFile *file, TokenVec *out);
+
+static const char *directory_of(Arena *arena, const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? arena_strndup(arena, path, (size_t)(slash - path + 1)) : "";
+}
+
+static void include_header(Lexer *lx, const char *name)
+{
+    IncludeContext *ctx = lx->includes;
+    if (ctx->depth >= 32)
+        return;
+
+    size_t candidates = 1 + ctx->options->include_dir_count;
+    for (size_t i = 0; i < candidates; i++) {
+        const char *path = i == 0
+            ? arena_sprintf(lx->arena, "%s%s", directory_of(lx->arena, lx->file->path), name)
+            : arena_sprintf(lx->arena, "%s/%s", ctx->options->include_dirs[i - 1], name);
+        if (strmap_find(&ctx->seen, path, NULL))
+            return;
+        const char *error = NULL;
+        SourceFile *header = source_load(lx->arena, path, &error);
+        if (header == NULL)
+            continue;
+        ctx->depth++;
+        if (!lex_into(ctx, header, lx->out))
+            ctx->failed = true;
+        ctx->depth--;
+        return;
+    }
+}
+
 static void skip_directive(Lexer *lx)
 {
+    const char *p = lx->pos + 1;
+    while (p < lx->end && (*p == ' ' || *p == '\t'))
+        p++;
+    if ((size_t)(lx->end - p) > 7 && strncmp(p, "include", 7) == 0) {
+        p += 7;
+        while (p < lx->end && (*p == ' ' || *p == '\t'))
+            p++;
+        if (p < lx->end && *p == '"') {
+            const char *name_start = ++p;
+            while (p < lx->end && *p != '"' && *p != '\n')
+                p++;
+            if (p < lx->end && *p == '"')
+                include_header(lx, arena_strndup(lx->arena, name_start, (size_t)(p - name_start)));
+        }
+    }
+
     while (lx->pos < lx->end && *lx->pos != '\n') {
         if (*lx->pos == '\\' && peek(lx, 1) == '\n')
             advance(lx);
@@ -234,12 +296,17 @@ static bool lex_punctuator(Lexer *lx, Token *tok)
     return false;
 }
 
-bool lex_file(Arena *arena, const SourceFile *file, DiagEngine *diags, TokenVec *out)
+static bool lex_into(IncludeContext *ctx, const SourceFile *file, TokenVec *out)
 {
+    Arena *arena = ctx->arena;
+    strmap_put(&ctx->seen, file->path, NULL);
+
     Lexer lx = {0};
     lx.arena = arena;
     lx.file = file;
-    lx.diags = diags;
+    lx.diags = ctx->diags;
+    lx.includes = ctx;
+    lx.out = out;
     lx.pos = file->text;
     lx.end = file->text + file->length;
     lx.line = 1;
@@ -253,12 +320,10 @@ bool lex_file(Arena *arena, const SourceFile *file, DiagEngine *diags, TokenVec 
         Token tok = {0};
         tok.start = lx.pos;
         tok.loc = current_loc(&lx);
+        tok.file = file;
 
-        if (lx.pos >= lx.end) {
-            tok.kind = TOK_EOF;
-            vec_push(arena, out, tok);
+        if (lx.pos >= lx.end)
             return !lx.failed;
-        }
 
         lx.at_line_start = false;
         char c = peek(&lx, 0);
@@ -283,4 +348,30 @@ bool lex_file(Arena *arena, const SourceFile *file, DiagEngine *diags, TokenVec 
         tok.length = (size_t)(lx.pos - tok.start);
         vec_push(arena, out, tok);
     }
+}
+
+bool lex_file(Arena *arena, const SourceFile *file, DiagEngine *diags, const LexOptions *options,
+              TokenVec *out)
+{
+    static const LexOptions no_options = {NULL, 0};
+    IncludeContext ctx = {0};
+    ctx.arena = arena;
+    ctx.diags = diags;
+    ctx.options = options ? options : &no_options;
+    strmap_init(&ctx.seen, arena);
+
+    bool ok = lex_into(&ctx, file, out) && !ctx.failed;
+
+    Token eof = {0};
+    eof.kind = TOK_EOF;
+    eof.file = file;
+    eof.start = file->text + file->length;
+    eof.loc.line = (int)file->line_count;
+    eof.loc.col = 1;
+    if (out->len > 0 && vec_last(out).file == file) {
+        eof.loc = vec_last(out).loc;
+        eof.loc.col += (int)vec_last(out).length;
+    }
+    vec_push(arena, out, eof);
+    return ok;
 }
