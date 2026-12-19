@@ -52,7 +52,7 @@ int both_branches_return(int x)
  * return inside a switch. */
 int intentional(int x)
 {
-    if (0)
+    if (0) // expect: constant-condition
         puts("debug");
     switch (x) {
     case 1:

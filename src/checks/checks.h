@@ -14,7 +14,19 @@
     X(UNINITIALIZED, "uninitialized", true,                                    \
       "variable read before it is assigned on every path")                     \
     X(MAYBE_UNINITIALIZED, "maybe-uninitialized", true,                        \
-      "variable read before it is assigned on some path")
+      "variable read before it is assigned on some path")                      \
+    X(DEAD_STORE, "dead-store", true,                                          \
+      "value assigned to a variable is never read")                            \
+    X(UNUSED_VARIABLE, "unused-variable", true,                                \
+      "local variable that is never used")                                     \
+    X(UNUSED_BUT_SET_VARIABLE, "unused-but-set-variable", true,                \
+      "local variable that is assigned but never read")                        \
+    X(UNUSED_PARAMETER, "unused-parameter", false,                             \
+      "function parameter that is never used")                                 \
+    X(CONSTANT_CONDITION, "constant-condition", true,                          \
+      "condition of if/while/for that is always true or always false")         \
+    X(INFINITE_LOOP, "infinite-loop", true,                                    \
+      "loop with a constant true condition and no way out")
 
 typedef enum CheckId {
 #define X(id, name, on, description) CHECK_##id,
@@ -53,9 +65,14 @@ Diagnostic *check_report(AnalysisContext *ctx, CheckId check, SrcLoc loc, const 
 void check_note(AnalysisContext *ctx, Diagnostic *diag, SrcLoc loc, const char *fmt, ...)
     CSLINT_PRINTF(4, 5);
 
+bool *check_vars_read(const IrFunction *fn, Arena *arena);
+
 void run_checks(const IrFunction *fn, const CheckConfig *config, DiagEngine *diags, Arena *arena);
 
 void pass_reachability(AnalysisContext *ctx);
 void pass_uninitialized(AnalysisContext *ctx);
+void pass_liveness(AnalysisContext *ctx);
+void pass_unused(AnalysisContext *ctx);
+void pass_constant_conditions(AnalysisContext *ctx);
 
 #endif

@@ -25,7 +25,7 @@ int always_returns(int x)
 
 int loops_forever(void)
 {
-    for (;;) {
+    for (;;) { // expect: infinite-loop
     }
 }
 

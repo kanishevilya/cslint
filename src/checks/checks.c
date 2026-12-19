@@ -65,6 +65,22 @@ void check_note(AnalysisContext *ctx, Diagnostic *diag, SrcLoc loc, const char *
     diag_note(ctx->diags, diag, loc, "%s", message);
 }
 
+bool *check_vars_read(const IrFunction *fn, Arena *arena)
+{
+    bool *read = ARENA_NEW_ARRAY(arena, bool, fn->vars.len);
+    for (size_t v = 0; v < fn->vars.len; v++)
+        read[v] = (fn->vars.items[v].flags & VAR_ADDR_TAKEN) != 0;
+    for (size_t b = 0; b < fn->blocks.len; b++) {
+        const BasicBlock *block = fn->blocks.items[b];
+        for (size_t i = 0; i < block->instrs.len; i++) {
+            const IrInstr *instr = block->instrs.items[i];
+            for (size_t u = 0; u < instr->use_count; u++)
+                read[instr->uses[u]] = true;
+        }
+    }
+    return read;
+}
+
 typedef struct Pass {
     const char *name;
     void (*run)(AnalysisContext *ctx);
@@ -75,6 +91,11 @@ typedef struct Pass {
 static const Pass passes[] = {
     {"reachability", pass_reachability, {CHECK_UNREACHABLE_CODE, CHECK_RETURN_TYPE}, 2},
     {"uninitialized", pass_uninitialized, {CHECK_UNINITIALIZED, CHECK_MAYBE_UNINITIALIZED}, 2},
+    {"liveness", pass_liveness, {CHECK_DEAD_STORE}, 1},
+    {"unused", pass_unused,
+     {CHECK_UNUSED_VARIABLE, CHECK_UNUSED_BUT_SET_VARIABLE, CHECK_UNUSED_PARAMETER}, 3},
+    {"constant-conditions", pass_constant_conditions,
+     {CHECK_CONSTANT_CONDITION, CHECK_INFINITE_LOOP}, 2},
 };
 
 static bool pass_needed(const Pass *pass, const CheckConfig *config)
